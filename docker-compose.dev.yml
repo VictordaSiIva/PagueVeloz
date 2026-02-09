@@ -1,0 +1,26 @@
+# ==============================================================================
+# PagueVeloz Transaction Platform - Docker Compose (Desenvolvimento)
+# Apenas PostgreSQL para desenvolvimento local
+# Uso: docker-compose -f docker-compose.dev.yml up -d
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pagueveloz-postgres-dev
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: pagueveloz
+      POSTGRES_USER: pagueveloz
+      POSTGRES_PASSWORD: P@gueVel0z2024!
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pagueveloz -d pagueveloz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-dev-data:

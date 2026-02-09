@@ -1,0 +1,123 @@
+# ==============================================================================
+# PagueVeloz Transaction Platform - Docker Compose
+# Inclui: API, PostgreSQL, pgAdmin, Seq (Logs), Prometheus, Grafana
+# ==============================================================================
+
+services:
+  # ---- API ----
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: pagueveloz-api
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=pagueveloz;Username=pagueveloz;Password=P@gueVel0z2024!;Include Error Detail=true
+      - Serilog__WriteTo__1__Name=Seq
+      - Serilog__WriteTo__1__Args__serverUrl=http://seq:5341
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ---- PostgreSQL ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: pagueveloz-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: pagueveloz
+      POSTGRES_USER: pagueveloz
+      POSTGRES_PASSWORD: P@gueVel0z2024!
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pagueveloz -d pagueveloz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- pgAdmin ----
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pagueveloz-pgadmin
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@pagueveloz.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+
+  # ---- Seq (Centralized Logging) ----
+  seq:
+    image: datalust/seq:latest
+    container_name: pagueveloz-seq
+    ports:
+      - "5341:5341"
+      - "8081:80"
+    environment:
+      ACCEPT_EULA: "Y"
+    volumes:
+      - seq-data:/data
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+
+  # ---- Prometheus (Metrics) ----
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: pagueveloz-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+
+  # ---- Grafana (Dashboards) ----
+  grafana:
+    image: grafana/grafana:latest
+    container_name: pagueveloz-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - pagueveloz-network
+
+volumes:
+  postgres-data:
+  seq-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  pagueveloz-network:
+    driver: bridge
